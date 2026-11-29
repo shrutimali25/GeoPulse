@@ -401,3 +401,28 @@
   - `MEDIUM` (2 pairs): Cross-hub shopper journey (`DEV_00000002` visiting both Forum/Zara hub and Croma on 100ft Rd without physical catchment overlap).
   - `NEGLIGIBLE` (6 pairs): Starbucks and remaining pairs with zero shared visitors and zero catchment overlap.
 - **Unit Test Outcomes**: 90 passed, 0 failed, 0 errors (100% pass rate).
+
+## Day 10 – Airflow Workflow Integration (29 November 2026)
+
+### Completed
+- Integrated the existing GeoPulse pipeline orchestrator with an Apache Airflow DAG.
+- Added one PythonOperator task: `run_end_to_end_mobility_pipeline`.
+- The task runs the existing pipeline with `run_generation=False` and `fail_fast=True`.
+- Pipeline stages include preprocessing, catchment generation, spatial joins, visit detection, mobility analytics, cannibalization analysis, and quality audit.
+- Configured one retry with a five-minute delay, daily scheduling at 02:00, `catchup=False`, and `max_active_runs=1`.
+- Added graceful import handling when Apache Airflow is unavailable.
+- Added tests for DAG module import, successful pipeline execution, and failure handling.
+
+### Verification
+- Airflow DAG module compilation: Passed.
+- DAG-specific tests: 3 passed.
+- Complete test suite: **93 passed in 24.04 seconds**.
+
+### Limitation
+- Apache Airflow is not installed in the current WSL environment.
+- DAG code and unit tests are verified, but actual Airflow scheduler loading and execution remain pending.
+
+### Day 10 Status
+- Airflow integration code and unit tests completed.
+- Full project test suite passed.
+- Runtime validation with an installed Airflow environment is pending.
