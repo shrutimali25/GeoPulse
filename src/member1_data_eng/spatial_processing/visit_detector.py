@@ -35,7 +35,7 @@ except ImportError:
 DEFAULT_MIN_DWELL_MINUTES = 5.0        # Confirmed retail visit threshold
 DEFAULT_MAX_DWELL_MINUTES = 240.0      # 4 hours maximum plausible dwell
 DEFAULT_SPEED_THRESHOLD_KMH = 3.0      # 3.0 km/h ~ 0.833 m/s indoor speed
-DEFAULT_SPEED_THRESHOLD_MPS = 1.5      # Maximum pedestrian walking speed for dwell
+DEFAULT_SPEED_THRESHOLD_MPS = DEFAULT_SPEED_THRESHOLD_KMH / 3.6  # Convert km/h to m/s
 DEFAULT_MAX_SESSION_GAP_SECONDS = 300  # 5 minutes without pings breaks continuity
 DEFAULT_MIN_VISIT_PINGS = 3           # Minimum consecutive pings for confirmed visit
 
@@ -196,7 +196,7 @@ class StoreVisitDetector:
         spatial_join_engine: Optional[SedonaSpatialJoinEngine] = None,
         min_dwell_minutes: float = DEFAULT_MIN_DWELL_MINUTES,
         max_dwell_minutes: float = DEFAULT_MAX_DWELL_MINUTES,
-        speed_threshold_mps: float = DEFAULT_SPEED_THRESHOLD_MPS,
+        speed_threshold_mps: Optional[float] = None,
         max_session_gap_seconds: float = DEFAULT_MAX_SESSION_GAP_SECONDS,
         min_visit_pings: int = DEFAULT_MIN_VISIT_PINGS,
     ):
@@ -207,7 +207,7 @@ class StoreVisitDetector:
             spatial_join_engine: Optional SedonaSpatialJoinEngine instance.
             min_dwell_minutes: Threshold in minutes for confirmed store visit (default 5.0).
             max_dwell_minutes: Upper limit for dwell sanity checking (default 240.0).
-            speed_threshold_mps: Maximum speed in m/s qualifying as stationary dwell (default 1.5).
+            speed_threshold_mps: Optional explicit speed limit in m/s; otherwise loaded from config.
             max_session_gap_seconds: Time gap in seconds breaking continuous stay (default 300).
             min_visit_pings: Minimum pings required to confirm physical visit (default 3).
         """
@@ -219,7 +219,13 @@ class StoreVisitDetector:
         self.min_dwell_minutes = float(dwell_cfg.get("min_dwell_minutes", min_dwell_minutes))
         self.max_dwell_minutes = float(dwell_cfg.get("max_dwell_minutes", max_dwell_minutes))
         self.max_session_gap_seconds = float(max_session_gap_seconds)
-        self.speed_threshold_mps = float(speed_threshold_mps)
+        configured_speed_kmh = dwell_cfg.get("speed_threshold_kmh")
+        if speed_threshold_mps is not None:
+            self.speed_threshold_mps = float(speed_threshold_mps)
+        elif configured_speed_kmh is not None:
+            self.speed_threshold_mps = float(configured_speed_kmh) / 3.6
+        else:
+            self.speed_threshold_mps = DEFAULT_SPEED_THRESHOLD_MPS
         self.min_visit_pings = int(min_visit_pings)
 
     def detect_continuous_events(

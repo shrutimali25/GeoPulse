@@ -337,3 +337,17 @@ def test_mobility_metrics_calculator_calculate_dwell_times():
     assert "dwell_duration_minutes" in dwell_df.columns
     assert "is_confirmed_visit" in dwell_df.columns
     assert all(dwell_df["dwell_duration_minutes"] >= 5.0)
+
+
+def test_speed_threshold_uses_config_and_allows_explicit_override():
+    """Convert configured km/h to m/s while preserving explicit overrides."""
+    configured_detector = StoreVisitDetector(
+        config={"dwell_time_criteria": {"speed_threshold_kmh": 3.0}}
+    )
+    assert configured_detector.speed_threshold_mps == pytest.approx(3.0 / 3.6)
+
+    override_detector = StoreVisitDetector(
+        config={"dwell_time_criteria": {"speed_threshold_kmh": 3.0}},
+        speed_threshold_mps=1.5,
+    )
+    assert override_detector.speed_threshold_mps == 1.5
