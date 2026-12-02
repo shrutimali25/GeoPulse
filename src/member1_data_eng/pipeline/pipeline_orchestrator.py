@@ -44,11 +44,20 @@ class PipelineStage(str, Enum):
 
     STAGE_1_GENERATION = "gps_data_generation"
     STAGE_2_PREPROCESSING = "gps_preprocessing_validation"
-    STAGE_3_CATCHMENTS = "store_catchment_generation"
-    STAGE_4_SPATIAL_JOIN = "spatial_join_processing"
-    STAGE_5_VISIT_DETECTION = "store_visit_detection"
-    STAGE_6_ANALYTICS = "store_visit_analytics"
-    STAGE_7_QUALITY_AUDIT = "data_quality_audit_summary"
+    STAGE_3_PYSPARK = "pyspark_gps_processing"
+    STAGE_4_CATCHMENTS = "store_catchment_generation"
+    STAGE_5_SPATIAL_JOIN = "spatial_join_processing"
+    STAGE_6_VISIT_DETECTION = "store_visit_detection"
+    STAGE_7_ANALYTICS = "store_visit_analytics"
+    STAGE_8_CANNIBALIZATION = "cannibalization_analysis"
+    STAGE_9_QUALITY_AUDIT = "data_quality_audit_summary"
+
+    # Backward-compatible aliases.
+    STAGE_3_CATCHMENTS = STAGE_4_CATCHMENTS
+    STAGE_4_SPATIAL_JOIN = STAGE_5_SPATIAL_JOIN
+    STAGE_5_VISIT_DETECTION = STAGE_6_VISIT_DETECTION
+    STAGE_6_ANALYTICS = STAGE_7_ANALYTICS
+    STAGE_7_QUALITY_AUDIT = STAGE_9_QUALITY_AUDIT
 
 
 class PipelineExecutionError(Exception):
@@ -352,14 +361,85 @@ class GeoPulsePipelineOrchestrator:
             )
 
     # -------------------------------------------------------------------------
-    # STAGE 3: Store Catchment Generation
+    # STAGE 3: PySpark GPS Processing
+    # -------------------------------------------------------------------------
+    def execute_stage_3_pyspark(self) -> StageExecutionRecord:
+        """Execute Stage 3: PySpark GPS processing and Parquet persistence."""
+        stage_name = PipelineStage.STAGE_3_PYSPARK.value
+        start_ts = datetime.now(timezone.utc)
+        processor = None
+        logger.info(f"--- Starting Stage 3: {stage_name} ---")
+
+        try:
+            from src.member1_data_eng.spatial_processing.pyspark_processor import (
+                PySparkGPSProcessor,
+            )
+
+            processor = PySparkGPSProcessor(config=self.config)
+            output_dir = self.processed_dir / "spark_metrics"
+
+            metrics = processor.run_pipeline(
+                csv_path=self.processed_dir / "cleaned_gps_data.csv",
+                output_dir=output_dir,
+            )
+
+            end_ts = datetime.now(timezone.utc)
+            duration = (end_ts - start_ts).total_seconds()
+
+            return StageExecutionRecord(
+                stage_name=stage_name,
+                stage_order=3,
+                start_time_utc=start_ts.isoformat(),
+                end_time_utc=end_ts.isoformat(),
+                duration_seconds=round(duration, 3),
+                status="SUCCESS",
+                input_records=metrics.total_pings,
+                output_records=metrics.total_pings,
+                artifacts_created=[
+                    str(output_dir / "cleaned_telemetry.parquet"),
+                    str(output_dir / "spark_processing_summary.json"),
+                ],
+                metrics=metrics.to_dict(),
+            )
+
+        except Exception as ex:
+            end_ts = datetime.now(timezone.utc)
+            duration = (end_ts - start_ts).total_seconds()
+            err_msg = str(ex)
+            logger.error(f"Stage 3 PySpark processing failed: {err_msg}", exc_info=True)
+
+            return StageExecutionRecord(
+                stage_name=stage_name,
+                stage_order=3,
+                start_time_utc=start_ts.isoformat(),
+                end_time_utc=end_ts.isoformat(),
+                duration_seconds=round(duration, 3),
+                status="FAILED",
+                input_records=0,
+                output_records=0,
+                error_message=err_msg,
+            )
+
+        finally:
+            if processor is not None and processor.spark is not None:
+                try:
+                    processor.spark.stop()
+                    processor.spark = None
+                except Exception:
+                    logger.warning(
+                        "Could not stop the PySpark session cleanly.",
+                        exc_info=True,
+                    )
+
+    # -------------------------------------------------------------------------
+    # STAGE 4: Store Catchment Generation
     # -------------------------------------------------------------------------
     def execute_stage_3_catchments(
         self,
         buffer_radius_meters: float = 500.0,
         spatial_dir: Optional[Union[str, Path]] = None,
     ) -> StageExecutionRecord:
-        """Execute Stage 3: Store Catchment Polygon Generation.
+        """Execute Stage 4: Store Catchment Polygon Generation.
 
         Args:
             buffer_radius_meters: Circular catchment buffer radius in meters.
@@ -370,7 +450,7 @@ class GeoPulsePipelineOrchestrator:
         """
         stage_name = PipelineStage.STAGE_3_CATCHMENTS.value
         start_ts = datetime.now(timezone.utc)
-        logger.info(f"--- Starting Stage 3: {stage_name} ---")
+        logger.info(f"--- Starting Stage 4: {stage_name} ---")
 
         target_dir = Path(spatial_dir) if spatial_dir else self.spatial_dir
 
@@ -400,7 +480,7 @@ class GeoPulsePipelineOrchestrator:
 
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=3,
+                stage_order=4,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -415,7 +495,7 @@ class GeoPulsePipelineOrchestrator:
                 },
             )
             logger.info(
-                f"Stage 3 completed: {catchment_summary.processed_stores} store catchments "
+                f"Stage 4 completed: {catchment_summary.processed_stores} store catchments "
                 f"generated ({buffer_radius_meters}m) in {record.duration_seconds}s."
             )
             return record
@@ -424,10 +504,10 @@ class GeoPulsePipelineOrchestrator:
             end_ts = datetime.now(timezone.utc)
             duration = (end_ts - start_ts).total_seconds()
             err_msg = str(ex)
-            logger.error(f"Stage 3 failed: {err_msg}", exc_info=True)
+            logger.error(f"Stage 4 failed: {err_msg}", exc_info=True)
             return StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=3,
+                stage_order=4,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -438,14 +518,14 @@ class GeoPulsePipelineOrchestrator:
             )
 
     # -------------------------------------------------------------------------
-    # STAGE 4: Spatial Join Processing
+    # STAGE 5: Spatial Join Processing
     # -------------------------------------------------------------------------
     def execute_stage_4_spatial_join(
         self,
         pings_path: Optional[Union[str, Path, Any]] = None,
         catchments_path: Optional[Union[str, Path, Any]] = None,
     ) -> Tuple[StageExecutionRecord, Any]:
-        """Execute Stage 4: Point-in-Polygon Spatial Join.
+        """Execute Stage 5: Point-in-Polygon Spatial Join.
 
         Args:
             pings_path: Path to cleaned GPS data CSV, or DataFrame.
@@ -456,7 +536,7 @@ class GeoPulsePipelineOrchestrator:
         """
         stage_name = PipelineStage.STAGE_4_SPATIAL_JOIN.value
         start_ts = datetime.now(timezone.utc)
-        logger.info(f"--- Starting Stage 4: {stage_name} ---")
+        logger.info(f"--- Starting Stage 5: {stage_name} ---")
 
         pings_src = Path(pings_path) if isinstance(pings_path, (str, Path)) else (
             pings_path or (self.processed_dir / "cleaned_gps_data.csv")
@@ -493,7 +573,7 @@ class GeoPulsePipelineOrchestrator:
 
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=4,
+                stage_order=5,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -509,7 +589,7 @@ class GeoPulsePipelineOrchestrator:
                 },
             )
             logger.info(
-                f"Stage 4 completed: {output_count}/{input_count} pings spatially matched "
+                f"Stage 5 completed: {output_count}/{input_count} pings spatially matched "
                 f"inside catchments ({record.metrics['spatial_match_percentage']}%) in {record.duration_seconds}s."
             )
             return record, joined_df
@@ -518,10 +598,10 @@ class GeoPulsePipelineOrchestrator:
             end_ts = datetime.now(timezone.utc)
             duration = (end_ts - start_ts).total_seconds()
             err_msg = str(ex)
-            logger.error(f"Stage 4 failed: {err_msg}", exc_info=True)
+            logger.error(f"Stage 5 failed: {err_msg}", exc_info=True)
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=4,
+                stage_order=5,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -533,14 +613,14 @@ class GeoPulsePipelineOrchestrator:
             return record, pd.DataFrame() if PANDAS_AVAILABLE else None
 
     # -------------------------------------------------------------------------
-    # STAGE 5: Store Visit Detection
+    # STAGE 6: Store Visit Detection
     # -------------------------------------------------------------------------
     def execute_stage_5_visit_detection(
         self,
         joined_df: Optional[Any] = None,
         output_dir: Optional[Union[str, Path]] = None,
     ) -> StageExecutionRecord:
-        """Execute Stage 5: Store Visit & Catchment Presence Event Detection.
+        """Execute Stage 6: Store Visit & Catchment Presence Event Detection.
 
         Args:
             joined_df: Optional spatially joined pings DataFrame from Stage 4.
@@ -551,7 +631,7 @@ class GeoPulsePipelineOrchestrator:
         """
         stage_name = PipelineStage.STAGE_5_VISIT_DETECTION.value
         start_ts = datetime.now(timezone.utc)
-        logger.info(f"--- Starting Stage 5: {stage_name} ---")
+        logger.info(f"--- Starting Stage 6: {stage_name} ---")
 
         target_dir = Path(output_dir) if output_dir else self.processed_dir
 
@@ -631,7 +711,7 @@ class GeoPulsePipelineOrchestrator:
 
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=5,
+                stage_order=6,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -647,7 +727,7 @@ class GeoPulsePipelineOrchestrator:
                 },
             )
             logger.info(
-                f"Stage 5 completed: {output_count} events detected ({confirmed_count} confirmed visits, "
+                f"Stage 6 completed: {output_count} events detected ({confirmed_count} confirmed visits, "
                 f"{presence_count} transits) across {unique_devices} devices in {record.duration_seconds}s."
             )
             return record
@@ -656,10 +736,10 @@ class GeoPulsePipelineOrchestrator:
             end_ts = datetime.now(timezone.utc)
             duration = (end_ts - start_ts).total_seconds()
             err_msg = str(ex)
-            logger.error(f"Stage 5 failed: {err_msg}", exc_info=True)
+            logger.error(f"Stage 6 failed: {err_msg}", exc_info=True)
             return StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=5,
+                stage_order=6,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -670,14 +750,14 @@ class GeoPulsePipelineOrchestrator:
             )
 
     # -------------------------------------------------------------------------
-    # STAGE 6: Store Visit Analytics
+    # STAGE 7: Store Visit Analytics
     # -------------------------------------------------------------------------
     def execute_stage_6_analytics(
         self,
         events_path: Optional[Union[str, Path, Any]] = None,
         output_dir: Optional[Union[str, Path]] = None,
     ) -> StageExecutionRecord:
-        """Execute Stage 6: Store-Level, Device-Level & Hourly Mobility Analytics.
+        """Execute Stage 7: Store-Level, Device-Level & Hourly Mobility Analytics.
 
         Args:
             events_path: Path to events CSV / Parquet, or DataFrame.
@@ -688,7 +768,7 @@ class GeoPulsePipelineOrchestrator:
         """
         stage_name = PipelineStage.STAGE_6_ANALYTICS.value
         start_ts = datetime.now(timezone.utc)
-        logger.info(f"--- Starting Stage 6: {stage_name} ---")
+        logger.info(f"--- Starting Stage 7: {stage_name} ---")
 
         events_src = events_path or (self.processed_dir / "store_catchment_events.csv")
         target_dir = Path(output_dir) if output_dir else self.analytics_dir
@@ -716,7 +796,7 @@ class GeoPulsePipelineOrchestrator:
 
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=6,
+                stage_order=7,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -737,7 +817,7 @@ class GeoPulsePipelineOrchestrator:
                 },
             )
             logger.info(
-                f"Stage 6 completed: Analyzed {input_count} events across "
+                f"Stage 7 completed: Analyzed {input_count} events across "
                 f"{overall.get('unique_stores', 0)} stores and {overall.get('unique_devices', 0)} "
                 f"devices in {record.duration_seconds}s."
             )
@@ -747,10 +827,10 @@ class GeoPulsePipelineOrchestrator:
             end_ts = datetime.now(timezone.utc)
             duration = (end_ts - start_ts).total_seconds()
             err_msg = str(ex)
-            logger.error(f"Stage 6 failed: {err_msg}", exc_info=True)
+            logger.error(f"Stage 7 failed: {err_msg}", exc_info=True)
             return StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=6,
+                stage_order=7,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -761,7 +841,7 @@ class GeoPulsePipelineOrchestrator:
             )
 
     # -------------------------------------------------------------------------
-    # STAGE: Cannibalization & Visitor Overlap Analysis
+    # STAGE 8: Cannibalization & Visitor Overlap Analysis
     # -------------------------------------------------------------------------
     def execute_cannibalization_analysis(
         self,
@@ -781,7 +861,7 @@ class GeoPulsePipelineOrchestrator:
         """
         stage_name = "cannibalization_analysis"
         start_ts = datetime.now(timezone.utc)
-        logger.info(f"--- Starting Stage: {stage_name} ---")
+        logger.info(f"--- Starting Stage 8: {stage_name} ---")
 
         events_src = events_path or (self.processed_dir / "store_catchment_events.csv")
         catchments_src = catchments_path or (self.spatial_dir / "store_catchments_500m.geojson")
@@ -805,7 +885,7 @@ class GeoPulsePipelineOrchestrator:
 
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=7,
+                stage_order=8,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -835,7 +915,7 @@ class GeoPulsePipelineOrchestrator:
             logger.error(f"Cannibalization analysis failed: {err_msg}", exc_info=True)
             return StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=7,
+                stage_order=8,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -846,7 +926,7 @@ class GeoPulsePipelineOrchestrator:
             )
 
     # -------------------------------------------------------------------------
-    # STAGE 7: Data Quality Monitoring & Pipeline Summary
+    # STAGE 9: Data Quality Monitoring & Pipeline Summary
     # -------------------------------------------------------------------------
     def run_data_quality_audit(self) -> Dict[str, Any]:
         """Perform comprehensive data quality checks across all pipeline deliverables.
@@ -871,6 +951,8 @@ class GeoPulsePipelineOrchestrator:
         # ---------------------------------------------------------------------
         expected_files = {
             "cleaned_gps_csv": self.processed_dir / "cleaned_gps_data.csv",
+            "spark_telemetry_parquet": self.processed_dir / "spark_metrics" / "cleaned_telemetry.parquet",
+            "spark_processing_summary_json": self.processed_dir / "spark_metrics" / "spark_processing_summary.json",
             "store_locations_geojson": self.spatial_dir / "store_locations.geojson",
             "store_catchments_geojson": self.spatial_dir / "store_catchments_500m.geojson",
             "catchment_events_csv": self.processed_dir / "store_catchment_events.csv",
@@ -886,6 +968,13 @@ class GeoPulsePipelineOrchestrator:
         for name, path in expected_files.items():
             if not path.exists():
                 missing_files.append(name)
+            elif path.is_dir():
+                has_data = any(
+                    child.is_file() and child.stat().st_size > 0
+                    for child in path.rglob("*")
+                )
+                if not has_data:
+                    empty_files.append(name)
             elif path.stat().st_size == 0:
                 empty_files.append(name)
 
@@ -903,7 +992,7 @@ class GeoPulsePipelineOrchestrator:
                 check_name="CHECK_FILE_EXISTENCE",
                 category="FILE_INTEGRITY",
                 status="PASSED",
-                details="All 9 core pipeline deliverable files exist on disk.",
+                details=f"All {len(expected_files)} required pipeline deliverables exist on disk.",
                 records_checked=len(expected_files),
                 records_failed=0,
             ))
@@ -1177,14 +1266,14 @@ class GeoPulsePipelineOrchestrator:
         }
 
     # -------------------------------------------------------------------------
-    # STAGE 8 Execution: Quality Audit & Pipeline Summary File
+    # STAGE 9 Execution: Quality Audit & Pipeline Summary File
     # -------------------------------------------------------------------------
     def execute_stage_7_quality_audit(
         self,
         stage_records: Optional[List[StageExecutionRecord]] = None,
         output_dir: Optional[Union[str, Path]] = None,
     ) -> StageExecutionRecord:
-        """Execute Stage 7: Quality Audit & Final Pipeline Summary Persistence.
+        """Execute Stage 9: Quality Audit & Final Pipeline Summary Persistence.
 
         Args:
             stage_records: List of execution records from prior stages.
@@ -1195,7 +1284,7 @@ class GeoPulsePipelineOrchestrator:
         """
         stage_name = PipelineStage.STAGE_7_QUALITY_AUDIT.value
         start_ts = datetime.now(timezone.utc)
-        logger.info(f"--- Starting Stage 7: {stage_name} ---")
+        logger.info(f"--- Starting Stage 9: {stage_name} ---")
 
         target_dir = Path(output_dir) if output_dir else self.processed_dir
 
@@ -1209,7 +1298,7 @@ class GeoPulsePipelineOrchestrator:
 
             record = StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=8,
+                stage_order=9,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -1225,7 +1314,7 @@ class GeoPulsePipelineOrchestrator:
                 },
             )
             logger.info(
-                f"Stage 7 completed: {audit_report['passed_checks']}/{audit_report['total_checks']} "
+                f"Stage 9 completed: {audit_report['passed_checks']}/{audit_report['total_checks']} "
                 f"quality checks passed ({audit_report['quality_score_percentage']}%) in {record.duration_seconds}s."
             )
             return record
@@ -1234,10 +1323,10 @@ class GeoPulsePipelineOrchestrator:
             end_ts = datetime.now(timezone.utc)
             duration = (end_ts - start_ts).total_seconds()
             err_msg = str(ex)
-            logger.error(f"Stage 7 failed: {err_msg}", exc_info=True)
+            logger.error(f"Stage 9 failed: {err_msg}", exc_info=True)
             return StageExecutionRecord(
                 stage_name=stage_name,
-                stage_order=8,
+                stage_order=9,
                 start_time_utc=start_ts.isoformat(),
                 end_time_utc=end_ts.isoformat(),
                 duration_seconds=round(duration, 3),
@@ -1265,11 +1354,13 @@ class GeoPulsePipelineOrchestrator:
         Connects:
         1. (Optional) GPS Data Generation
         2. GPS Data Preprocessing and Validation
-        3. Store Catchment Generation
-        4. Spatial Join Processing
-        5. Store Visit Detection
-        6. Store Visit Analytics
-        7. Final Quality Audit & Pipeline Summary Persistence
+        3. PySpark GPS Processing
+        4. Store Catchment Generation
+        5. Spatial Join Processing
+        6. Store Visit Detection
+        7. Store Visit Analytics
+        8. Cannibalization & Visitor Overlap Analysis
+        9. Final Quality Audit & Pipeline Summary Persistence
 
         Args:
             run_generation: If True, executes Stage 1 synthetic generation. If False,
@@ -1319,36 +1410,44 @@ class GeoPulsePipelineOrchestrator:
             raise PipelineExecutionError(s2.stage_name, s2.error_message or "Unknown error", s2)
 
         # ---------------------------------------------------------------------
-        # Stage 3: Store Catchment Generation
+        # Stage 3: PySpark GPS Processing
         # ---------------------------------------------------------------------
-        s3 = self.execute_stage_3_catchments(buffer_radius_meters=buffer_radius_meters)
+        s3 = self.execute_stage_3_pyspark()
         stage_records.append(s3)
         if s3.status == "FAILED" and fail_fast:
             raise PipelineExecutionError(s3.stage_name, s3.error_message or "Unknown error", s3)
 
         # ---------------------------------------------------------------------
-        # Stage 4: Spatial Join Processing
+        # Stage 4: Store Catchment Generation
         # ---------------------------------------------------------------------
-        s4, joined_df = self.execute_stage_4_spatial_join()
+        s4 = self.execute_stage_3_catchments(buffer_radius_meters=buffer_radius_meters)
         stage_records.append(s4)
         if s4.status == "FAILED" and fail_fast:
             raise PipelineExecutionError(s4.stage_name, s4.error_message or "Unknown error", s4)
 
         # ---------------------------------------------------------------------
-        # Stage 5: Store Visit Detection
+        # Stage 5: Spatial Join Processing
         # ---------------------------------------------------------------------
-        s5 = self.execute_stage_5_visit_detection(joined_df=joined_df)
+        s5, joined_df = self.execute_stage_4_spatial_join()
         stage_records.append(s5)
         if s5.status == "FAILED" and fail_fast:
             raise PipelineExecutionError(s5.stage_name, s5.error_message or "Unknown error", s5)
 
         # ---------------------------------------------------------------------
-        # Stage 6: Store Visit Analytics
+        # Stage 6: Store Visit Detection
         # ---------------------------------------------------------------------
-        s6 = self.execute_stage_6_analytics()
+        s6 = self.execute_stage_5_visit_detection(joined_df=joined_df)
         stage_records.append(s6)
         if s6.status == "FAILED" and fail_fast:
             raise PipelineExecutionError(s6.stage_name, s6.error_message or "Unknown error", s6)
+
+        # ---------------------------------------------------------------------
+        # Stage 7: Store Visit Analytics
+        # ---------------------------------------------------------------------
+        s7 = self.execute_stage_6_analytics()
+        stage_records.append(s7)
+        if s7.status == "FAILED" and fail_fast:
+            raise PipelineExecutionError(s7.stage_name, s7.error_message or "Unknown error", s7)
 
         # ---------------------------------------------------------------------
         # Stage 8: Cannibalization & Visitor Overlap Analysis
@@ -1359,10 +1458,10 @@ class GeoPulsePipelineOrchestrator:
             raise PipelineExecutionError(s8.stage_name, s8.error_message or "Unknown error", s8)
 
         # ---------------------------------------------------------------------
-        # Stage 8: Quality Audit & Summary
+        # Stage 9: Quality Audit & Summary
         # ---------------------------------------------------------------------
-        s7 = self.execute_stage_7_quality_audit(stage_records=stage_records)
-        stage_records.append(s7)
+        s9 = self.execute_stage_7_quality_audit(stage_records=stage_records)
+        stage_records.append(s9)
 
         # ---------------------------------------------------------------------
         # Build Final Pipeline Summary
@@ -1379,6 +1478,8 @@ class GeoPulsePipelineOrchestrator:
         artifacts_map = {
             "cleaned_gps_csv": str(self.processed_dir / "cleaned_gps_data.csv"),
             "rejected_gps_csv": str(self.processed_dir / "rejected_gps_data.csv"),
+            "spark_telemetry_parquet": str(self.processed_dir / "spark_metrics" / "cleaned_telemetry.parquet"),
+            "spark_processing_summary_json": str(self.processed_dir / "spark_metrics" / "spark_processing_summary.json"),
             "store_locations_geojson": str(self.spatial_dir / "store_locations.geojson"),
             "store_catchments_geojson": str(self.spatial_dir / "store_catchments_500m.geojson"),
             "catchment_events_csv": str(self.processed_dir / "store_catchment_events.csv"),

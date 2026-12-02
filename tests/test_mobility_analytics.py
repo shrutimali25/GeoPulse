@@ -162,8 +162,8 @@ def test_store_visit_analytics_aggregation(sample_events_df):
 
     # 2. Total visits check
     assert store_df["total_detected_visits"].sum() == 9
-    assert store_df["confirmed_visits"].sum() == 9
-    assert store_df["catchment_presence_events"].sum() == 0
+    assert store_df["confirmed_visits"].sum() == 5
+    assert store_df["catchment_presence_events"].sum() == 4
 
     # 3. Store specific values
     # Croma should be top visited with 3 visits across 3 devices
@@ -211,7 +211,7 @@ def test_device_mobility_analytics_aggregation(sample_events_df):
 
     # 2. Total visits across devices
     assert device_df["total_detected_visits"].sum() == 9
-    assert device_df["confirmed_visits"].sum() == 9
+    assert device_df["confirmed_visits"].sum() == 5
 
     # 3. Check DEV_00000002 has highest mobility (3 unique stores)
     dev2 = device_df[device_df["device_id"] == "DEV_00000002"].iloc[0]

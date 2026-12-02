@@ -19,6 +19,7 @@ import pytest
 import pandas as pd
 
 from src.common.config_loader import get_project_root
+from src.member1_data_eng.spatial_processing import pyspark_processor as pyspark_module
 from src.member1_data_eng.pipeline.pipeline_orchestrator import (
     GeoPulsePipelineOrchestrator,
     PipelineExecutionError,
@@ -96,6 +97,56 @@ def test_stage_2_preprocessing_execution(default_orchestrator, tmp_path):
     assert record.output_records <= record.input_records
     assert (tmp_path / "cleaned_gps_data.csv").exists()
     assert (tmp_path / "cleaning_summary.json").exists()
+
+
+def test_stage_3_pyspark_execution(isolated_orchestrator, monkeypatch):
+    """Verify PySpark stage records metrics and stops its Spark session."""
+    orch = isolated_orchestrator
+
+    class FakeMetrics:
+        total_pings = 120
+
+        def to_dict(self):
+            return {"total_pings": 120, "unique_devices": 4}
+
+    class FakeSpark:
+        def __init__(self):
+            self.stopped = False
+
+        def stop(self):
+            self.stopped = True
+
+    class FakeProcessor:
+        instance = None
+
+        def __init__(self, config=None):
+            self.config = config
+            self.spark = FakeSpark()
+            self.spark_ref = self.spark
+            FakeProcessor.instance = self
+
+        def run_pipeline(self, csv_path, output_dir):
+            self.csv_path = csv_path
+            self.output_dir = output_dir
+            return FakeMetrics()
+
+    monkeypatch.setattr(pyspark_module, "PySparkGPSProcessor", FakeProcessor)
+
+    record = orch.execute_stage_3_pyspark()
+
+    assert record.stage_name == PipelineStage.STAGE_3_PYSPARK.value
+    assert record.stage_order == 3
+    assert record.status == "SUCCESS"
+    assert record.input_records == 120
+    assert record.output_records == 120
+    assert record.metrics["unique_devices"] == 4
+    assert len(record.artifacts_created) == 2
+
+    processor = FakeProcessor.instance
+    assert processor.csv_path == orch.processed_dir / "cleaned_gps_data.csv"
+    assert processor.output_dir == orch.processed_dir / "spark_metrics"
+    assert processor.spark_ref.stopped is True
+    assert processor.spark is None
 
 
 def test_stage_3_catchments_execution(default_orchestrator, tmp_path):
@@ -219,8 +270,8 @@ def test_end_to_end_pipeline_execution_isolated(isolated_orchestrator):
 
     assert isinstance(summary, PipelineExecutionSummary)
     assert summary.overall_status == "SUCCESS"
-    assert summary.stages_executed == 8
-    assert summary.stages_succeeded == 8
+    assert summary.stages_executed == 9
+    assert summary.stages_succeeded == 9
     assert summary.stages_failed == 0
     assert summary.total_duration_seconds > 0.0
 
@@ -232,7 +283,7 @@ def test_end_to_end_pipeline_execution_isolated(isolated_orchestrator):
         loaded = json.load(f)
     assert loaded["execution_id"] == summary.execution_id
     assert loaded["overall_status"] == "SUCCESS"
-    assert len(loaded["stages"]) == 8
+    assert len(loaded["stages"]) == 9
     assert loaded["data_quality_report"]["quality_score_percentage"] == 100.0
 
 
