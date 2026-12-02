@@ -351,3 +351,33 @@ def test_speed_threshold_uses_config_and_allows_explicit_override():
         speed_threshold_mps=1.5,
     )
     assert override_detector.speed_threshold_mps == 1.5
+
+
+def test_dwell_above_maximum_is_not_confirmed_visit():
+    """Dwell exceeding the configured maximum must not be confirmed."""
+    detector = StoreVisitDetector(
+        min_dwell_minutes=5,
+        max_dwell_minutes=240,
+        max_session_gap_seconds=3600,
+    )
+
+    base_time = datetime(2026, 11, 26, 8, 0, 0, tzinfo=timezone.utc)
+    pings = [
+        {
+            "device_id": "DEV_LONG_STAY",
+            "store_id": "STORE_01",
+            "store_name": "Test Store",
+            "category": "Retail",
+            "timestamp_utc": (base_time + timedelta(minutes=i * 60)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "speed_mps": 0.2,
+            "buffer_radius_meters": 500.0,
+        }
+        for i in range(6)
+    ]
+
+    events = detector.detect_continuous_events(pd.DataFrame(pings))
+
+    assert len(events) == 1
+    assert events[0].dwell_duration_minutes == 300.0
+    assert events[0].is_confirmed_visit is False
+    assert events[0].event_type == "catchment_presence"

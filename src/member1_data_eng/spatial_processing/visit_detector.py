@@ -352,6 +352,7 @@ class StoreVisitDetector:
         # Classification: distinguish catchment presence vs confirmed physical store visit
         is_confirmed = (
             dwell_min >= self.min_dwell_minutes
+            and dwell_min <= self.max_dwell_minutes
             and avg_speed <= self.speed_threshold_mps
             and len(pings) >= self.min_visit_pings
         )
