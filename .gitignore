@@ -55,6 +55,7 @@ htmlcov/
 .ruff_cache/
 
 # Data Directories (Exclude raw and processed large datasets)
+data/verification/
 data/raw/*
 !data/raw/.gitkeep
 data/processed/*
