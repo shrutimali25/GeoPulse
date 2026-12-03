@@ -7,95 +7,71 @@
 [![dbt](https://img.shields.io/badge/dbt-1.7%2B-FF694B)](https://www.getdbt.com/)
 [![Kepler.gl](https://img.shields.io/badge/Kepler.gl-React-brightgreen)](https://kepler.gl/)
 [![Airflow](https://img.shields.io/badge/Apache%20Airflow-2.8%2B-teal)](https://airflow.apache.org/)
+> **Note:** Technology badges indicate tools used or planned in the project; they do not mean every integration is complete.
 
 ---
 
 ## 1. Project Overview
 
-**GeoPulse** is an enterprise-grade, hyper-local retail mobility analytics platform developed as a collaborative college engineering project. The platform models consumer foot traffic, dwell durations, movement patterns, and retail catchment dynamics around commercial retail centers.
+GeoPulse is an academic engineering project that analyzes simulated GPS mobility data to study retail foot traffic, store visits, dwell duration, mobility patterns, and store catchment overlap.
 
-Modern physical retail requires granular, data-driven insights into customer mobility:
-- *Which retail stores experience the highest foot traffic at specific hours of the day?*
-- *What is the average dwell time of customers inside a mall vs. an adjacent coffee shop?*
-- *What are the cross-shopping and cannibalization patterns between neighboring retail outlets?*
+The implemented data pipeline generates synthetic GPS telemetry, validates and preprocesses records, performs spatial processing, detects visits, calculates mobility metrics, analyzes store overlap, and runs data quality checks.
 
-GeoPulse addresses these questions through an end-to-end modern data stack: generating high-resolution synthetic spatio-temporal GPS telemetry, executing distributed spatial joins with **Apache Sedona** on **PySpark**, loading structured mobility data into **Snowflake**, executing analytical modeling with **dbt**, and delivering an interactive spatio-temporal dashboard built with **React** and **Kepler.gl**, all orchestrated via **Apache Airflow**.
-
----
+**Important:** Current verification uses synthetic data, not real customer location records.
 
 ## 2. Key Objectives
 
-1. **High-Fidelity Telemetry Simulation**: Generate synthetic GPS mobility pings modeling physical constraints, Gaussian noise, GPS multipath drift, and store attraction zones.
-2. **Robust Schema Enforcement**: Enforce strict data contracts and validation rules (coordinate bounding, timestamps, speed sanity checks) using Pydantic.
-3. **Distributed Spatial Data Engineering**: Perform high-throughput point-in-polygon spatial joins (`ST_Contains`) and dwell time window calculations across millions of pings with PySpark and Apache Sedona.
-4. **Cloud Data Warehousing**: Ingest structured spatial metrics into Snowflake (`RAW_STAGE`) and transform them into dimensional star-schema marts using **dbt**.
-5. **Interactive Mobility Visualization**: Provide business stakeholders with an interactive **Kepler.gl** and **React** dashboard displaying foot-traffic heatmaps, trajectory animations, and store performance KPIs.
-6. **Automated Pipeline Orchestration**: Coordinate the daily batch pipeline seamlessly through **Apache Airflow**.
-
----
+- Generate synthetic GPS mobility data for multiple devices.
+- Validate and preprocess GPS records.
+- Process cleaned data using PySpark.
+- Generate 500-metre store catchment areas.
+- Match GPS pings with store catchments.
+- Detect visits and transit events.
+- Calculate store-level, device-level, and hourly mobility metrics.
+- Analyze catchment overlap and shared visitors.
+- Run automated tests and data quality checks.
 
 ## 3. Technology Stack
 
-| Layer | Technology | Purpose |
+| Layer | Technologies | Current status |
 |---|---|---|
-| **Data Generation & Validation** | Python 3.12, NumPy, Shapely, Pydantic 2 | GPS telemetry synthesis, coordinate noise, schema validation |
-| **Distributed Spatial Engine** | Apache Spark 3.5.1, Apache Sedona 1.6.0 | R-tree spatial indexing, `ST_Contains` joins, dwell window functions |
-| **Spatial Indexing** | Uber H3 | Hexagonal spatial binning (resolution 8 & 9) for density analytics |
-| **Data Warehousing** | Snowflake Data Cloud | Cloud data storage, staging, and analytics querying |
-| **Data Transformation** | dbt (Data Build Tool) Core | Staging, intermediate, and marts modeling with automated testing |
-| **Pipeline Orchestration** | Apache Airflow | Directed Acyclic Graphs (DAGs) managing batch data pipelines |
-| **API Serving Layer** | FastAPI, Uvicorn | High-performance asynchronous REST endpoints for GeoJSON & metrics |
-| **Frontend Dashboard** | React 18, Kepler.gl, Vite, Deck.gl | Web-based spatio-temporal maps, trajectory playback, KPI cards |
-| **Testing & Quality Assurance** | Pytest, Ruff, Black, Mypy | Unit testing, linting, formatting, and static typing |
-
----
+| Programming | Python 3.12, NumPy | Implemented |
+| Validation | Pydantic | Implemented |
+| Data processing | PySpark, Pandas | Implemented |
+| Geospatial processing | GeoPandas, Shapely, PyProj | Implemented |
+| Spatial processing | Apache Sedona integration and fallback processing | Implemented |
+| Storage | CSV, JSONL, GeoJSON, Parquet | Implemented |
+| Testing | Pytest | Implemented |
+| Orchestration | Apache Airflow | DAG code available; runtime unverified |
+| API | FastAPI | Basic endpoints |
+| Frontend | React, Vite | Starter interface |
+| Data warehouse | Snowflake | Loader incomplete |
+| Transformations | dbt | Configuration scaffold; models pending |
+| Visualization | Kepler.gl | Integration pending |
 
 ## 4. Architecture Overview
 
-```
-                      +-----------------------------------+
-                      |     Study Zone & POI Catalog      |
-                      |   (GeoJSON Mall/Store Polygons)   |
-                      +-----------------+-----------------+
-                                        |
-                                        v
-+-----------------------+     +-------------------+     +-------------------------+
-| Synthetic GPS Engine  | --> | Schema Validation | --> | Local Parquet Staging   |
-| (Random Walk & Drift) |     |  (Pydantic v2)    |     | (data/raw/partitioned)  |
-+-----------------------+     +-------------------+     +------------+------------+
-                                                                     |
-                                                                     v
-                                                        +-------------------------+
-                                                        |   PySpark + Sedona      |
-                                                        |  Spatial Joins & Dwell  |
-                                                        +------------+------------+
-                                                                     |
-                                                                     v
-                                                        +-------------------------+
-                                                        |   Snowflake RAW_STAGE   |
-                                                        +------------+------------+
-                                                                     |
-                                                                     v
-                                                        +-------------------------+
-                                                        |  dbt Transformation     |
-                                                        | (Stg -> Int -> Marts)   |
-                                                        +------------+------------+
-                                                                     |
-                                        +----------------------------+
-                                        |
-                                        v
-                        +-------------------------------+
-                        |       FastAPI Gateway         |
-                        +---------------+---------------+
-                                        |
-                                        v
-                        +-------------------------------+
-                        |  React + Kepler.gl Dashboard  |
-                        |   (Interactive Visual Map)    |
-                        +-------------------------------+
+The currently implemented data engineering workflow:
+
+```mermaid
+flowchart TD
+    A[GPS Generation] --> B[Validation]
+    B --> C[Preprocessing]
+    C --> D[PySpark Processing]
+    D --> E[Catchment Generation]
+    E --> F[Spatial Matching]
+    F --> G[Visit Detection]
+    G --> H[Mobility Analytics]
+    H --> I[Cannibalization Analysis]
+    I --> J[Data Quality Audit]
+    J --> K[Execution Summary]
+    K -.-> L[Future: Snowflake and dbt]
+    L -.-> M[Future: API and Dashboard]
 ```
 
-For full architectural details, see [docs/architecture.md](docs/architecture.md).
+Snowflake, dbt, and dashboard integration are not yet complete.
+
+For details, see [docs/architecture.md](docs/architecture.md).
 
 ---
 
@@ -109,32 +85,49 @@ src/
 â”‚   â”œâ”€â”€ generator/             <-- Synthetic GPS trajectory simulation
 â”‚   â”œâ”€â”€ validation/            <-- Pydantic schema validation & quality gates
 â”‚   â”œâ”€â”€ spatial_processing/    <-- PySpark & Apache Sedona spatial jobs
-â”‚   â”œâ”€â”€ warehouse/             <-- Snowflake staging and loader
+â”‚   â”œâ”€â”€ warehouse/             <-- Snowflake loader scaffold (incomplete)
 â”‚   â””â”€â”€ orchestration/         <-- Apache Airflow DAGs
 â”œâ”€â”€ member2_analytics_viz/     <-- Analytics Engineering & Visualization
-â”‚   â”œâ”€â”€ dbt_transforms/        <-- dbt models (staging, intermediate, marts)
-â”‚   â”œâ”€â”€ api/                   <-- FastAPI backend serving metrics & GeoJSON
-â”‚   â””â”€â”€ dashboard/             <-- React + Kepler.gl frontend application
+â”‚   â”œâ”€â”€ dbt_transforms/        <-- dbt configuration scaffold (models pending)
+â”‚   â”œâ”€â”€ api/                   <-- FastAPI basic endpoints
+â”‚   â””â”€â”€ dashboard/             <-- React + Vite dashboard starter
 â””â”€â”€ common/                    <-- Shared configurations, logger, and utilities
 ```
 
 ### Data Engineering & Spatial Analysis
 - Spatial modeling, GPS trajectory simulator with noise & dwell mechanics.
 - Schema validation, data contracts, and quality assertions.
-- PySpark & Apache Sedona point-in-polygon spatial joins and dwell duration calculation.
-- Snowflake staging and loading pipelines.
-- Apache Airflow orchestration DAGs and pipeline automation.
+- Geospatial processing, spatial matching, visit detection, and dwell-duration analysis.
+- Snowflake loader scaffold; implementation is pending.
+- Apache Airflow DAG code is available; runtime execution is not yet verified.
 
 ### Analytics Engineering, BI & Frontend
-- Snowflake dimensional modeling and warehouse schema definitions.
-- dbt transformations (`staging`, `intermediate`, `marts`) and data integrity tests.
-- FastAPI endpoints serving mobility metrics, store aggregations, and GeoJSON boundaries.
-- Interactive Web Dashboard using React, Kepler.gl, Deck.gl, and Tailwind CSS.
-- Metric cards (footfall volume, peak visiting hours, customer retention, cannibalization).
+- Snowflake warehouse integration is planned; not yet implemented.
+- dbt project configuration exists; transformation models and tests are pending.
+- FastAPI currently provides basic health and study-zone endpoints.
+- React and Vite dashboard starter interface; data integration and Kepler.gl visualization are pending.
+- Planned dashboard metrics include footfall, peak visiting hours, and cannibalization.
 
 ---
 
-## 6. Directory Structure
+## 6. Verification Results
+
+Latest synthetic end-to-end verification:
+
+| Metric | Result |
+|---|---:|
+| Pipeline stages | 9/9 successful |
+| Automated tests | 96 passed |
+| Data quality checks | 9/9 passed |
+| GPS pings generated | 300 |
+| Devices simulated | 5 |
+| Spatially matched pings | 258/300 (86%) |
+
+These results are from a synthetic demonstration dataset. They do not establish real-world accuracy or production readiness.
+
+---
+
+## 7. Directory Structure
 
 ```
 GeoPulse/
@@ -148,7 +141,7 @@ GeoPulse/
 â”‚   â”œâ”€â”€ raw/                           # Raw simulated GPS pings (gitignored)
 â”‚   â”œâ”€â”€ processed/                     # Cleaned spatial parquet files (gitignored)
 â”‚   â”œâ”€â”€ spatial/                       # Store polygons & study zone GeoJSONs
-â”‚   â”‚   â””â”€â”€ mall_boundaries.geojson   # Sample Koramangala retail POIs
+â”‚   â”‚   â””â”€â”€ mall_boundaries.geojson   # Sample Koramangala retail POI polygons
 â”‚   â””â”€â”€ sample/                        # Schema fixtures for unit tests
 â”‚       â””â”€â”€ sample_gps_schema.json
 â”œâ”€â”€ docs/
@@ -159,7 +152,7 @@ GeoPulse/
 â”œâ”€â”€ src/
 â”‚   â”œâ”€â”€ common/                        # Shared logger & configuration loaders
 â”‚   â”œâ”€â”€ member1_data_eng/              # Data engineering & spatial pipeline
-â”‚   â””â”€â”€ member2_analytics_viz/         # Analytics engineering, dbt models, API & Kepler.gl dashboard
+â”‚   â””â”€â”€ member2_analytics_viz/         # Analytics, API and dashboard starter components
 â”œâ”€â”€ tests/                             # Unit and integration test suites
 â”œâ”€â”€ .env.example                       # Environment variables template
 â”œâ”€â”€ .gitignore                         # Git exclusion rules
@@ -172,5 +165,5 @@ GeoPulse/
 
 ---
 
-## 7. License
+## 8. License
 Academic Engineering Project â€“ Designed and developed for demonstration and educational purposes.
