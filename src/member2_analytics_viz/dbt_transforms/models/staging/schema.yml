@@ -1,0 +1,48 @@
+version: 2
+
+models:
+  - name: stg_gps_telemetry
+    description: Standardized GPS telemetry pings from RAW_GPS_TELEMETRY.
+    columns:
+      - name: ping_id
+        tests: [unique, not_null]
+      - name: device_id
+        tests: [not_null]
+      - name: ping_hour_utc
+        tests: [not_null]
+
+  - name: stg_retail_stores
+    description: Standardized retail store POI metadata and 500m catchment polygons.
+    columns:
+      - name: store_id
+        tests: [unique, not_null]
+      - name: store_name
+        tests: [not_null]
+
+  - name: stg_store_visits
+    description: Standardized catchment presence and confirmed store visit events.
+    columns:
+      - name: event_id
+        tests: [unique, not_null]
+      - name: store_id
+        tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_retail_stores')
+                field: store_id
+      - name: event_type
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['confirmed_store_visit', 'catchment_presence']
+
+  - name: stg_cannibalization_pairs
+    description: Pairwise store visitor and spatial catchment overlap metrics.
+    columns:
+      - name: cannibalization_risk_category
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['HIGH', 'MEDIUM', 'LOW', 'NEGLIGIBLE']

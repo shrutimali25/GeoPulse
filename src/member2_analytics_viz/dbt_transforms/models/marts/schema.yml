@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: fct_store_performance
+    description: >
+      Store-level footfall, confirmed visits, catchment presence, unique visitors,
+      and dwell duration summary table.
+    columns:
+      - name: store_id
+        tests: [unique, not_null]
+      - name: total_detected_visits
+        tests: [not_null]
+      - name: unique_devices
+        tests: [not_null]
+
+  - name: fct_hourly_footfall
+    description: Hourly store footfall joined with PySpark-equivalent hourly GPS telemetry activity.
+    columns:
+      - name: hour_of_day_utc
+        tests: [not_null]
+      - name: store_id
+        tests: [not_null]
+      - name: visit_count
+        tests: [not_null]
+
+  - name: fct_device_mobility
+    description: Device-level store visitation breadth, dwell totals, and visit timestamps.
+    columns:
+      - name: device_id
+        tests: [unique, not_null]
+      - name: total_detected_visits
+        tests: [not_null]
+
+  - name: fct_store_cannibalization
+    description: >
+      Pairwise store overlap mart combining 500m catchment intersection area with shared
+      visitor co-visitation metrics. Note: measures co-visitation & spatial proximity,
+      not revenue/sales cannibalization.
+    columns:
+      - name: store_a
+        tests: [not_null]
+      - name: store_b
+        tests: [not_null]
+      - name: cannibalization_risk_category
+        tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ['HIGH', 'MEDIUM', 'LOW', 'NEGLIGIBLE']

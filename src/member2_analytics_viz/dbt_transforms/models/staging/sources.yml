@@ -1,0 +1,47 @@
+version: 2
+
+sources:
+  - name: geopulse_raw
+    description: >
+      Raw and processed GeoPulse retail mobility tables loaded into Snowflake
+      by src/member1_data_eng/warehouse/snowflake_loader.py.
+    database: "{{ var('geopulse_database', 'GEOPULSE_DB') }}"
+    schema: "{{ var('geopulse_raw_schema', 'RAW_STAGE') }}"
+    tables:
+      - name: RAW_GPS_TELEMETRY
+        description: Cleaned synthetic GPS telemetry pings validated at 100% quality.
+        columns:
+          - name: PING_ID
+            tests: [unique, not_null]
+          - name: DEVICE_ID
+            tests: [not_null]
+          - name: TIMESTAMP_UTC
+            tests: [not_null]
+          - name: LATITUDE
+            tests: [not_null]
+          - name: LONGITUDE
+            tests: [not_null]
+
+      - name: DIM_RETAIL_STORES
+        description: Five Koramangala retail POIs with 500m projected catchment metadata.
+        columns:
+          - name: STORE_ID
+            tests: [unique, not_null]
+          - name: STORE_NAME
+            tests: [not_null]
+
+      - name: FCT_STORE_VISITS
+        description: Sessionized store catchment presence and confirmed physical visit events.
+        columns:
+          - name: EVENT_ID
+            tests: [unique, not_null]
+          - name: DEVICE_ID
+            tests: [not_null]
+          - name: STORE_ID
+            tests: [not_null]
+
+      - name: FCT_CANNIBALIZATION_ANALYSIS
+        description: Pairwise store visitor overlap and 500m catchment spatial intersection metrics.
+
+      - name: FCT_DEVICE_MOBILITY_ANALYTICS
+        description: Device-level mobility and dwell summaries emitted by the pipeline.

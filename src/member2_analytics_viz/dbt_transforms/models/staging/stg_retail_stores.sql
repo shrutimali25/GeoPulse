@@ -1,0 +1,12 @@
+SELECT
+    CAST(STORE_ID AS VARCHAR) AS store_id,
+    CAST(STORE_NAME AS VARCHAR) AS store_name,
+    CAST(STORE_CATEGORY AS VARCHAR) AS store_category,
+    CAST(LATITUDE AS DOUBLE) AS latitude,
+    CAST(LONGITUDE AS DOUBLE) AS longitude,
+    CAST(BUFFER_RADIUS_METERS AS DOUBLE) AS buffer_radius_meters,
+    CAST(BUFFER_CRS AS VARCHAR) AS buffer_crs,
+    CAST(AREA_SQ_METERS AS DOUBLE) AS area_sq_meters,
+    CAST(CATCHMENT_GEOJSON AS VARCHAR) AS catchment_geojson
+FROM {{ source('geopulse_raw', 'DIM_RETAIL_STORES') }}
+WHERE STORE_ID IS NOT NULL

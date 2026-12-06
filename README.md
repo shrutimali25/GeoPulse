@@ -41,13 +41,13 @@ The implemented data pipeline generates synthetic GPS telemetry, validates and p
 | Geospatial processing | GeoPandas, Shapely, PyProj | Implemented |
 | Spatial processing | Apache Sedona integration and fallback processing | Implemented |
 | Storage | CSV, JSONL, GeoJSON, Parquet | Implemented |
-| Testing | Pytest | Implemented |
-| Orchestration | Apache Airflow | DAG code available; runtime unverified |
-| API | FastAPI | Basic endpoints |
-| Frontend | React, Vite | Starter interface |
-| Data warehouse | Snowflake | Loader incomplete |
-| Transformations | dbt | Configuration scaffold; models pending |
-| Visualization | Kepler.gl | Integration pending |
+| Testing | Pytest | Implemented (115 tests passing) |
+| Orchestration | Apache Airflow | Implemented & verified in WSL Airflow 2.10.5 runtime |
+| API | FastAPI | Implemented & tested (serves actual pipeline CSV/GeoJSON/JSON outputs) |
+| Frontend | React, Vite | Implemented & verified (live FastAPI data, KPIs, charts, filters) |
+| Visualization | Kepler.gl | Integrated & verified (stores, 500m catchments, GPS pings) |
+| Data warehouse | Snowflake | Loader implemented & dry-run verified (live ingestion requires Snowflake credentials) |
+| Transformations | dbt | 9 models + tests implemented & `dbt parse` verified (live `dbt run` requires Snowflake credentials) |
 
 ## 4. Architecture Overview
 
@@ -65,11 +65,13 @@ flowchart TD
     H --> I[Cannibalization Analysis]
     I --> J[Data Quality Audit]
     J --> K[Execution Summary]
-    K -.-> L[Future: Snowflake and dbt]
-    L -.-> M[Future: API and Dashboard]
+    K --> L[FastAPI REST Layer]
+    L --> M[React + Kepler.gl Dashboard]
+    K --> N[Snowflake Loader]
+    N --> O[dbt Staging & Marts]
 ```
 
-Snowflake, dbt, and dashboard integration are not yet complete.
+FastAPI, React, Kepler.gl, dbt SQL models, Airflow runtime test, and Snowflake loader dry-run/unit tests are implemented and verified; live Snowflake warehouse execution (`COPY INTO` / `dbt run`) awaits Snowflake account credentials via environment variables.
 
 For details, see [docs/architecture.md](docs/architecture.md).
 
@@ -98,15 +100,13 @@ src/
 - Spatial modeling, GPS trajectory simulator with noise & dwell mechanics.
 - Schema validation, data contracts, and quality assertions.
 - Geospatial processing, spatial matching, visit detection, and dwell-duration analysis.
-- Snowflake loader scaffold; implementation is pending.
-- Apache Airflow DAG code is available; runtime execution is not yet verified.
+- Snowflake ingestion loader implemented (`SnowflakeLoader`) with environment-variable configuration, schema DDL, internal staging/COPY SQL, and dry-run verification.
+- Apache Airflow DAG (`geopulse_daily_mobility_etl`) verified in Apache Airflow 2.10.5 runtime via WSL.
 
 ### Analytics Engineering, BI & Frontend
-- Snowflake warehouse integration is planned; not yet implemented.
-- dbt project configuration exists; transformation models and tests are pending.
-- FastAPI currently provides basic health and study-zone endpoints.
-- React and Vite dashboard starter interface; data integration and Kepler.gl visualization are pending.
-- Planned dashboard metrics include footfall, peak visiting hours, and cannibalization.
+- dbt project (`geopulse_analytics`) implemented with 4 staging views, 1 intermediate model, 4 mart tables (`fct_store_performance`, `fct_hourly_footfall`, `fct_device_mobility`, `fct_store_cannibalization`), schema tests, and singular data quality SQL tests (`dbt parse` verified).
+- FastAPI REST backend (`src/member2_analytics_viz/api/main.py`) serving live pipeline metrics, hourly footfall, visits, dwell duration, cannibalization, and GeoJSON layers.
+- React + Vite + Kepler.gl dashboard rendering real FastAPI metrics, interactive charts, store/visit filters, 5 store locations, 5 500m catchments, and 300 GPS pings.
 
 ---
 
@@ -117,7 +117,7 @@ Latest synthetic end-to-end verification:
 | Metric | Result |
 |---|---:|
 | Pipeline stages | 9/9 successful |
-| Automated tests | 96 passed |
+| Automated tests | 115 passed |
 | Data quality checks | 9/9 passed |
 | GPS pings generated | 300 |
 | Devices simulated | 5 |

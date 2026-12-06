@@ -1,0 +1,14 @@
+SELECT
+    CAST(STORE_A AS VARCHAR) AS store_a,
+    CAST(STORE_B AS VARCHAR) AS store_b,
+    CAST(UNIQUE_VISITORS_A AS INTEGER) AS unique_visitors_a,
+    CAST(UNIQUE_VISITORS_B AS INTEGER) AS unique_visitors_b,
+    CAST(SHARED_VISITORS AS INTEGER) AS shared_visitors,
+    CAST(VISITOR_OVERLAP_PERCENTAGE AS DOUBLE) AS visitor_overlap_percentage,
+    CAST(JACCARD_SIMILARITY AS DOUBLE) AS jaccard_similarity,
+    CAST(CATCHMENT_INTERSECTION_AREA AS DOUBLE) AS catchment_intersection_area_sqm,
+    CAST(CATCHMENT_OVERLAP_PERCENTAGE AS DOUBLE) AS catchment_overlap_percentage,
+    UPPER(CAST(CANNIBALIZATION_RISK_CATEGORY AS VARCHAR)) AS cannibalization_risk_category
+FROM {{ source('geopulse_raw', 'FCT_CANNIBALIZATION_ANALYSIS') }}
+WHERE STORE_A IS NOT NULL
+  AND STORE_B IS NOT NULL

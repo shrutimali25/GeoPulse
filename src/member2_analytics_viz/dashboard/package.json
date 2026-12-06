@@ -21,5 +21,8 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.2.1",
     "vite": "^5.2.0"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@4.70.0"
   }
 }
