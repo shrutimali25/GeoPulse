@@ -232,16 +232,26 @@ def test_batch_simulation_output(tmp_path, simulator):
     assert summary["total_pings"] == 480
     assert len(summary["files_written"]) == 2  # 4 devices / batch_size 2 = 2 files
 
-    # Verify each written file is non-empty and contains valid JSON lines
-    total_lines = 0
+    # Verify each written file is non-empty and contains valid records
+    output_format = summary["output_format"]
+    total_records = 0
     for fpath in summary["files_written"]:
         p = Path(fpath)
         assert p.exists()
-        with open(p, "r", encoding="utf-8") as f:
-            for line in f:
-                rec = json.loads(line)
-                assert rec["is_synthetic"] is True
-                assert rec["device_id"].startswith("DEV_")
-                total_lines += 1
+        if output_format == "parquet":
+            import pyarrow.parquet as pq
 
-    assert total_lines == 480
+            records = pq.read_table(p).to_pylist()
+        elif output_format == "jsonl":
+            with open(p, "r", encoding="utf-8") as f:
+                records = [json.loads(line) for line in f]
+        else:
+            raise AssertionError(f"Unexpected output format: {output_format}")
+
+        assert records
+        for rec in records:
+            assert rec["is_synthetic"] is True
+            assert rec["device_id"].startswith("DEV_")
+            total_records += 1
+
+    assert total_records == 480
